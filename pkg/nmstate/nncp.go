@@ -63,6 +63,7 @@ interfaces:
   - name: %s
     type: ovs-interface
     state: up
+	mtu: %d
     dpdk:
       devargs: %s
   - name: %s
@@ -75,6 +76,7 @@ interfaces:
       - name: %s
 `,
 		dpdkPortName,
+		bb.Spec.Mtu,
 		bb.Spec.Uplink.Interface.Pci,
 		bb.Spec.BridgeName,
 		dpdkPortName,
