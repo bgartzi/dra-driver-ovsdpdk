@@ -63,7 +63,7 @@ interfaces:
   - name: %s
     type: ovs-interface
     state: up
-	mtu: %d
+    mtu: %d
     dpdk:
       devargs: %s
   - name: %s
