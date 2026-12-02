@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	nmstateshared "github.com/nmstate/kubernetes-nmstate/api/shared"
@@ -103,4 +104,8 @@ func portName(pciAddress, bridgeName string) string {
 func hashId(name string) string {
 	sum := sha256.Sum256([]byte(name))
 	return fmt.Sprintf("%x", sum[:2])[:3]
+}
+
+func ConditionReached(condition *nmstateshared.Condition) bool {
+	return condition != nil && condition.Status == corev1.ConditionTrue
 }
