@@ -30,7 +30,13 @@ import (
 
 func RenderNNCPFromBB(
 	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
+	removal bool,
 ) *nmstatev1.NodeNetworkConfigurationPolicy {
+
+	connState := "up"
+	if removal {
+		connState = "absent"
+	}
 
 	return &nmstatev1.NodeNetworkConfigurationPolicy{
 		ObjectMeta: metav1.ObjectMeta{
@@ -38,20 +44,24 @@ func RenderNNCPFromBB(
 		},
 		Spec: nmstateshared.NodeNetworkConfigurationPolicySpec{
 			NodeSelector: bb.Spec.NodeSelector,
-			DesiredState: nncpDesiredStateFromBB(bb),
+			DesiredState: nncpDesiredStateFromBB(bb, connState),
 		},
 	}
 }
 
 func nncpDesiredStateFromBB(
 	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
+	state string,
 ) nmstateshared.State {
 	return nmstateshared.State{
-		Raw: rawStateFromBB(bb),
+		Raw: rawStateFromBB(bb, state),
 	}
 }
 
-func rawStateFromBB(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding) []byte {
+func rawStateFromBB(
+	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
+	state string,
+) []byte {
 	dpdkPortName := portName(bb.Spec.Uplink.Interface.Pci, bb.Spec.BridgeName)
 
 	return []byte(fmt.Sprintf(
@@ -62,23 +72,26 @@ func rawStateFromBB(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding) []byte {
 interfaces:
   - name: %s
     type: ovs-interface
-    state: up
+    state: %s
     mtu: %d
     dpdk:
       devargs: %s
   - name: %s
     type: ovs-bridge
-    state: up
+    state: %s
     bridge:
+      allow-extra-ports: true
       options:
         datapath: netdev
       port:
       - name: %s
 `,
 		dpdkPortName,
+		state,
 		bb.Spec.Mtu,
 		bb.Spec.Uplink.Interface.Pci,
 		bb.Spec.BridgeName,
+		state,
 		dpdkPortName,
 	))
 }
