@@ -22,6 +22,8 @@ const (
 
 	OperatorFieldOwnership = "ovs-dpdk-operator"
 
-	OperatorLookupLabelKey   = "ovsdpdk.k8snetworkplumbingwg.io/operator-managed"
+	OperatorLookupLabelKey   = GroupName + "/operator-managed"
 	OperatorLookupLabelValue = "true"
+
+	BridgeCleanupFinalizer = GroupName + "/bridge-cleanup"
 )

@@ -89,3 +89,9 @@ type OvsDpdkBridgeBindingStatus struct {
 	// +optional
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
+
+const (
+	OvsDpdkBridgeBindingConditionAvailable   = "Available"
+	OvsDpdkBridgeBindingConditionProgressing = "Progressing"
+	OvsDpdkBridgeBindingConditionDegraded    = "Degraded"
+)

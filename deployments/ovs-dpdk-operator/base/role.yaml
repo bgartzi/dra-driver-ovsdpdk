@@ -83,6 +83,7 @@ rules:
   - ovsdpdk.k8snetworkplumbingwg.io
   resources:
   - ovsdpdkbridgebindings/finalizers
+  - ovsdpdkbridgebindings/status
   verbs:
   - update
 - apiGroups:

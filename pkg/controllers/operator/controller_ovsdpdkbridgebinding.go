@@ -20,18 +20,23 @@ import (
 	"context"
 	"fmt"
 
-	"k8s.io/klog/v2"
-
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8stypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/klog/v2"
 
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	nmstatev1 "github.com/nmstate/kubernetes-nmstate/api/v1"
+	nmshared "github.com/nmstate/kubernetes-nmstate/api/shared"
+	nmv1 "github.com/nmstate/kubernetes-nmstate/api/v1"
+	nmv1beta1 "github.com/nmstate/kubernetes-nmstate/api/v1beta1"
 
 	ovsdpdkoperatorv1alpha1 "github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/api/ovsdpdkoperator/v1alpha1"
 
+	"github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/consts"
 	nmstateutil "github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/nmstate"
 )
 
@@ -54,10 +59,14 @@ func NewOvsDpdkBridgeBindingController(
 // Our own
 // +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkbridgebindings,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkbridgebindings/finalizers,verbs=update
+// +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkbridgebindings/status,verbs=update
 
 func (r *OvsDpdkBridgeBindingController) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	_ = r.log.WithValues("ovsdpdkbridgebinding", req.NamespacedName)
 	r.log.Info("a bb is on its way?")
+
+	shouldBeAbsent := false
+
 	bb := &ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding{}
 	if err := r.Get(ctx, req.NamespacedName, bb); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -68,9 +77,24 @@ func (r *OvsDpdkBridgeBindingController) Reconcile(ctx context.Context, req ctrl
 		return ctrl.Result{}, err
 	}
 
-	if err := r.applyNncp(ctx, bb); err != nil {
+	if bb.DeletionTimestamp != nil {
+		r.log.Info("bb deletion going on...", "name", req.Name)
+		shouldBeAbsent = true
+	}
+
+	if err := r.applyBbFinalizers(ctx, bb); err != nil {
+		r.log.Error(err, "can't apply finalizers to the bb", "name", req.Name)
+		return ctrl.Result{}, err
+	}
+
+	nncp, err := r.applyNncp(ctx, bb, shouldBeAbsent)
+	if err != nil {
 		r.log.Error(err, "can't create NNCP", "name", req.Name)
 		return ctrl.Result{}, err
+	}
+
+	if err := r.reconcileStatus(ctx, bb, nncp, shouldBeAbsent); err != nil {
+		return ctrl.Result{}, nil
 	}
 
 	return ctrl.Result{}, nil
@@ -80,19 +104,36 @@ func (r *OvsDpdkBridgeBindingController) SetupWithManager(mgr ctrl.Manager) erro
 	r.log.Info("setting up operator config controller")
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding{}).
-		Owns(&nmstatev1.NodeNetworkConfigurationPolicy{}).
+		Owns(&nmv1.NodeNetworkConfigurationPolicy{}).
 		Complete(r)
+}
+
+func (r *OvsDpdkBridgeBindingController) applyBbFinalizers(
+	ctx context.Context,
+	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
+) error {
+	if controllerutil.AddFinalizer(bb, consts.BridgeCleanupFinalizer) {
+		return r.Patch(
+			ctx,
+			bb,
+			client.Apply,
+			client.FieldOwner("ovsdpdk-bridge-binding-controller"),
+			client.ForceOwnership,
+		)
+	}
+	return nil
 }
 
 func (r *OvsDpdkBridgeBindingController) applyNncp(
 	ctx context.Context,
 	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
-) error {
-	nncpRender := nmstateutil.RenderNNCPFromBB(bb)
-	nncpRender.SetGroupVersionKind(nmstatev1.GroupVersion.WithKind("NodeNetworkConfigurationPolicy"))
+	removeConnections bool,
+) (k8stypes.NamespacedName, error) {
+	nncpRender := nmstateutil.RenderNNCPFromBB(bb, removeConnections)
+	nncpRender.SetGroupVersionKind(nmv1.GroupVersion.WithKind("NodeNetworkConfigurationPolicy"))
 
 	if err := controllerutil.SetControllerReference(bb, nncpRender, r.Scheme()); err != nil {
-		return fmt.Errorf("failed to set controller reference on NNCP %s: %w", nncpRender.GetName(), err)
+		return k8stypes.NamespacedName{}, fmt.Errorf("failed to set controller reference on NNCP %s: %w", nncpRender.GetName(), err)
 	}
 	r.log.Info("trying to apply NNCP", "name", nncpRender.GetName(), "desiredState", string(nncpRender.Spec.DesiredState.Raw))
 
@@ -103,8 +144,173 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 		client.FieldOwner("ovsdpdk-bridge-binding-controller"),
 		client.ForceOwnership,
 	); err != nil {
-		return fmt.Errorf("failed to apply NNCP %s: %w", nncpRender.GetName(), err)
+		return k8stypes.NamespacedName{}, fmt.Errorf("failed to apply NNCP %s: %w", nncpRender.GetName(), err)
+	}
+
+	return client.ObjectKeyFromObject(nncpRender), nil
+}
+
+func (r *OvsDpdkBridgeBindingController) reconcileStatus(
+	ctx context.Context,
+	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
+	nncpRef k8stypes.NamespacedName,
+	removeConnections bool,
+) error {
+	nncp := &nmv1.NodeNetworkConfigurationPolicy{}
+	err := r.Get(ctx, nncpRef, nncp)
+	if err != nil {
+		r.log.Error(err, "failed to read nncp", nncpRef, "bb", bb.Name)
+		return err
+	}
+
+	nnces := &nmv1beta1.NodeNetworkConfigurationEnactmentList{}
+	if err = r.List(
+		ctx,
+		nnces,
+		client.MatchingLabels{
+			nmshared.EnactmentPolicyLabel: nncp.Name,
+		},
+	); err != nil {
+		r.log.Error(err, "failed to read nnces for nncp", nncp, "bb", bb.Name)
+		return err
+	}
+
+	enactmentsAreUpToDate := true
+	for _, nnce := range nnces.Items {
+		if nncp.Generation < nnce.Status.PolicyGeneration {
+			enactmentsAreUpToDate = false
+			r.log.Info("enactments notified by latest nncp updates", nncp.Name, "bb", bb.Name)
+			break
+		}
+	}
+
+	nncpAvailable := nncp.Status.Conditions.Find(nmshared.NodeNetworkConfigurationPolicyConditionAvailable)
+	nncpDegraded := nncp.Status.Conditions.Find(nmshared.NodeNetworkConfigurationPolicyConditionDegraded)
+	nncpProgressing := nncp.Status.Conditions.Find(nmshared.NodeNetworkConfigurationPolicyConditionProgressing)
+	nncpIgnored := nncp.Status.Conditions.Find(nmshared.NodeNetworkConfigurationPolicyConditionIgnored)
+
+	if !enactmentsAreUpToDate || nmstateutil.ConditionReached(nncpProgressing) {
+		r.log.Info("setting progressing status", "nncp", nncp.Name, "bb", bb.Name)
+		return r.updateBBStatus(
+			ctx,
+			bb,
+			ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionProgressing,
+			"OIDOCOCINA",
+			"ya voy macho...",
+		)
+	} else if nmstateutil.ConditionReached(nncpDegraded) ||
+		nmstateutil.ConditionReached(nncpIgnored) {
+		r.log.Info("setting degraded status", "nncp", nncp.Name, "bb", bb.Name)
+		return r.updateBBStatus(
+			ctx,
+			bb,
+			ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionDegraded,
+			"NOQUEDAHELADO",
+			"imposible, vuelva a intentarlo mas tarde",
+		)
+	} else if !nmstateutil.ConditionReached(nncpAvailable) {
+		if err := r.updateBBStatus(
+			ctx,
+			bb,
+			"Unknown",
+			"No se",
+			"algo no bien jeje",
+		); err != nil {
+			r.log.Error(err, "could not set unknown condition status", "bb", bb.Name)
+		}
+		return fmt.Errorf("unknown nmstate nncp state")
+	}
+	r.log.Info("nncp condition is available", nncp.Name, "bb", bb.Name)
+	if !removeConnections {
+		r.log.Info("setting available status", "nncp", nncp.Name, "bb", bb.Name)
+		return r.updateBBStatus(
+			ctx,
+			bb,
+			ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionAvailable,
+			"PALANTE",
+			"todo bien",
+		)
+	}
+	r.log.Info("removing finalizer", "nncp", nncp.Name, "bb", bb.Name)
+	if err := r.Delete(
+		ctx,
+		&nmv1.NodeNetworkConfigurationPolicy{
+			ObjectMeta: metav1.ObjectMeta{
+				Namespace: nncpRef.Namespace,
+				Name:      nncpRef.Name,
+			},
+		},
+	); err != nil {
+		r.log.Error(err, "could not delete nncp", "nncp", nncp.Name, "bb", bb.Name)
+		return err
+	}
+
+	if controllerutil.RemoveFinalizer(bb, consts.BridgeCleanupFinalizer) {
+		if err := r.Update(ctx, bb); err != nil {
+			r.log.Error(err, "could not remove finalizer", "bb", bb.Name)
+			return err
+		}
 	}
 
 	return nil
+}
+
+func (r *OvsDpdkBridgeBindingController) updateBBStatus(
+	ctx context.Context,
+	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
+	status string,
+	reason string,
+	message string,
+) error {
+	degradedStatus := metav1.ConditionUnknown
+	progressingStatus := metav1.ConditionUnknown
+	availableStatus := metav1.ConditionUnknown
+	switch status {
+	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionAvailable:
+		degradedStatus = metav1.ConditionFalse
+		progressingStatus = metav1.ConditionFalse
+		availableStatus = metav1.ConditionTrue
+	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionProgressing:
+		degradedStatus = metav1.ConditionFalse
+		progressingStatus = metav1.ConditionTrue
+		availableStatus = metav1.ConditionFalse
+	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionDegraded:
+		degradedStatus = metav1.ConditionTrue
+		progressingStatus = metav1.ConditionFalse
+		availableStatus = metav1.ConditionFalse
+	}
+
+	changed := apimeta.SetStatusCondition(&bb.Status.Conditions,
+		metav1.Condition{
+			Type:               ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionAvailable,
+			Status:             availableStatus,
+			ObservedGeneration: bb.Generation,
+			Reason:             reason,
+			Message:            message,
+		},
+	)
+	changed = apimeta.SetStatusCondition(&bb.Status.Conditions,
+		metav1.Condition{
+			Type:               ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionProgressing,
+			Status:             progressingStatus,
+			ObservedGeneration: bb.Generation,
+			Reason:             reason,
+			Message:            message,
+		},
+	) || changed
+	changed = apimeta.SetStatusCondition(&bb.Status.Conditions,
+		metav1.Condition{
+			Type:               ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionDegraded,
+			Status:             degradedStatus,
+			ObservedGeneration: bb.Generation,
+			Reason:             reason,
+			Message:            message,
+		},
+	) || changed
+
+	if !changed {
+		return nil
+	}
+
+	return r.Status().Update(ctx, bb)
 }
