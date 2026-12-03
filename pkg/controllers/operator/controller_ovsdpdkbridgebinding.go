@@ -164,9 +164,9 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 	nncpApplied := &nmv1.NodeNetworkConfigurationPolicy{}
 	if err := r.Get(ctx, nncpRef, nncpApplied); err != nil {
 		if !apierrors.IsNotFound(err) {
-			found = false
+			return k8stypes.NamespacedName{}, fmt.Errorf("can't retrieve currently applied NNCP %s: %w", nncpRef.Name, err)
 		}
-		return k8stypes.NamespacedName{}, fmt.Errorf("can't retrieve currently applied NNCP %s: %w", nncpRef.Name, err)
+		found = false
 	}
 
 	r.log.Info("wtfv1-applied: %q", string(nncpApplied.Spec.DesiredState.Raw))
