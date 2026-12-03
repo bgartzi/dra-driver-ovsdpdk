@@ -169,8 +169,8 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 		found = false
 	}
 
-	r.log.Info("wtfv1-applied: %q", string(nncpApplied.Spec.DesiredState.Raw))
-	r.log.Info("wtfv2-applied: %q", string(nncpRender.Spec.DesiredState.Raw))
+	r.log.Info("wtfv1-applied:", "nncp", string(nncpApplied.Spec.DesiredState.Raw))
+	r.log.Info("wtfv2-applied:", "nncp", string(nncpRender.Spec.DesiredState.Raw))
 	if found && slices.Equal(nncpApplied.Spec.DesiredState.Raw, nncpRender.Spec.DesiredState.Raw) {
 		r.log.Info("nncp %s with the same desired state exists, skipping re-creation", nncpRef.Name)
 		return nncpRef, nil

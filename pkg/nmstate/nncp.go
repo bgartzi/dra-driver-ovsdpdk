@@ -44,7 +44,7 @@ func RenderNNCPFromBB(
 
 	return &nmstatev1.NodeNetworkConfigurationPolicy{
 		ObjectMeta: metav1.ObjectMeta{
-			Name: bb.Name,
+			Name: nncpNameFromBB(bb),
 		},
 		Spec: nmstateshared.NodeNetworkConfigurationPolicySpec{
 			NodeSelector: bb.Spec.NodeSelector,
@@ -120,8 +120,9 @@ func rawStateFromBB(
   type: ovs-bridge
 ovs-db:
   other_config:
-    dpdk-extra: "-a 0000:00:00.0 --log-level debug"
-    dpdk-init: "true"`,
+    dpdk-extra: -a 0000:00:00.0 --log-level debug
+    dpdk-init: "true"
+`,
 		bb.Spec.Uplink.Interface.Pci,
 		bb.Spec.Mtu,
 		dpdkPortName,
