@@ -19,6 +19,7 @@ package operator
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
@@ -157,6 +158,17 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 ) (k8stypes.NamespacedName, error) {
 	nncpRender := nmstateutil.RenderNNCPFromBB(bb, removeConnections)
 	nncpRender.SetGroupVersionKind(nmv1.GroupVersion.WithKind("NodeNetworkConfigurationPolicy"))
+	nncpRef := client.ObjectKeyFromObject(nncpRender)
+
+	nncpApplied := &nmv1.NodeNetworkConfigurationPolicy{}
+	if err := r.Get(ctx, nncpRef, nncpApplied); err != nil && !apierrors.IsNotFound(err) {
+		return k8stypes.NamespacedName{}, fmt.Errorf("can't retrieve currently applied NNCP %s: %w", nncpRef.Name, err)
+	}
+
+	if slices.Equal(nncpApplied.Spec.DesiredState.Raw, nncpRender.Spec.DesiredState.Raw) {
+		r.log.Info("nncp %s with the same desired state exists, skipping re-creation", nncpRef.Name)
+		return nncpRef, nil
+	}
 
 	if err := controllerutil.SetControllerReference(bb, nncpRender, r.Scheme()); err != nil {
 		return k8stypes.NamespacedName{}, fmt.Errorf("failed to set controller reference on NNCP %s: %w", nncpRender.GetName(), err)
@@ -173,7 +185,7 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 		return k8stypes.NamespacedName{}, fmt.Errorf("failed to apply NNCP %s: %w", nncpRender.GetName(), err)
 	}
 
-	return client.ObjectKeyFromObject(nncpRender), nil
+	return nncpRef, nil
 }
 
 func (r *OvsDpdkBridgeBindingController) reconcileStatus(
@@ -203,9 +215,9 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 
 	enactmentsAreUpToDate := true
 	for _, nnce := range nnces.Items {
-		if nncp.Generation < nnce.Status.PolicyGeneration {
+		if nncp.Generation > nnce.Status.PolicyGeneration {
 			enactmentsAreUpToDate = false
-			r.log.Info("enactments notified by latest nncp updates", nncp.Name, "bb", bb.Name)
+			r.log.Info("at least one enactment is not up to date", nncp.Name, "bb", bb.Name)
 			break
 		}
 	}
