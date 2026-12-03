@@ -18,7 +18,10 @@ package nmstate
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
 	"fmt"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -48,6 +51,39 @@ func RenderNNCPFromBB(
 			DesiredState: nncpDesiredStateFromBB(bb, connState),
 		},
 	}
+}
+
+func shortHashStringMap(m map[string]string) string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+
+	h := sha256.New()
+	var lenBuf [8]byte
+
+	writeString := func(s string) {
+		binary.BigEndian.PutUint64(lenBuf[:], uint64(len(s)))
+		h.Write(lenBuf[:])
+		h.Write([]byte(s))
+	}
+
+	binary.BigEndian.PutUint64(lenBuf[:], uint64(len(keys)))
+	h.Write(lenBuf[:])
+
+	for _, k := range keys {
+		writeString(k)
+		writeString(m[k])
+	}
+
+	sum := h.Sum(nil)
+	encoded := base64.RawURLEncoding.EncodeToString(sum[:5])
+	return encoded[:6]
+}
+
+func nncpNameFromBB(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding) string {
+	return fmt.Sprintf("ovs-dpdk-%s-%s", bb.Name, shortHashStringMap(bb.Spec.NodeSelector))
 }
 
 func nncpDesiredStateFromBB(

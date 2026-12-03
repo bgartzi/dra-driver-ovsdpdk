@@ -160,22 +160,30 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 	nncpRender.SetGroupVersionKind(nmv1.GroupVersion.WithKind("NodeNetworkConfigurationPolicy"))
 	nncpRef := client.ObjectKeyFromObject(nncpRender)
 
+	found := true
 	nncpApplied := &nmv1.NodeNetworkConfigurationPolicy{}
-	if err := r.Get(ctx, nncpRef, nncpApplied); err != nil && !apierrors.IsNotFound(err) {
+	if err := r.Get(ctx, nncpRef, nncpApplied); err != nil {
+		if !apierrors.IsNotFound(err) {
+			found = false
+		}
 		return k8stypes.NamespacedName{}, fmt.Errorf("can't retrieve currently applied NNCP %s: %w", nncpRef.Name, err)
 	}
 
 	r.log.Info("wtfv1-applied: %q", string(nncpApplied.Spec.DesiredState.Raw))
 	r.log.Info("wtfv2-applied: %q", string(nncpRender.Spec.DesiredState.Raw))
-	if slices.Equal(nncpApplied.Spec.DesiredState.Raw, nncpRender.Spec.DesiredState.Raw) {
+	if found && slices.Equal(nncpApplied.Spec.DesiredState.Raw, nncpRender.Spec.DesiredState.Raw) {
 		r.log.Info("nncp %s with the same desired state exists, skipping re-creation", nncpRef.Name)
 		return nncpRef, nil
+	} else if found {
+		r.log.Info("nncp %s exists but desired state mismatches", nncpRef.Name)
+		nncpApplied.Spec.DesiredState.Raw = nncpRender.Spec.DesiredState.Raw
+		nncpRender = nncpApplied
 	}
 
 	if err := controllerutil.SetControllerReference(bb, nncpRender, r.Scheme()); err != nil {
 		return k8stypes.NamespacedName{}, fmt.Errorf("failed to set controller reference on NNCP %s: %w", nncpRender.GetName(), err)
 	}
-	r.log.Info("trying to apply NNCP", "name", nncpRender.GetName(), "desiredState", string(nncpRender.Spec.DesiredState.Raw))
+	r.log.Info("applying NNCP", "name", nncpRender.GetName(), "bridge-removal", removeConnections)
 
 	if err := r.Patch(
 		ctx,
@@ -272,6 +280,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		}
 		return fmt.Errorf("unknown nmstate nncp state")
 	}
+
 	r.log.Info("nncp condition is available", nncp.Name, "bb", bb.Name)
 	if !removeConnections {
 		r.log.Info("setting available status", "nncp", nncp.Name, "bb", bb.Name)
@@ -283,6 +292,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 			"todo bien",
 		)
 	}
+
 	r.log.Info("removing", "nncp", nncp.Name, "bb", bb.Name)
 	if err := r.Delete(
 		ctx,
