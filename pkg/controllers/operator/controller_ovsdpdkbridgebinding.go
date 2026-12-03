@@ -23,6 +23,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8stypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
 
@@ -82,9 +83,11 @@ func (r *OvsDpdkBridgeBindingController) Reconcile(ctx context.Context, req ctrl
 		shouldBeAbsent = true
 	}
 
-	if err := r.applyBbFinalizers(ctx, bb); err != nil {
-		r.log.Error(err, "can't apply finalizers to the bb", "name", req.Name)
-		return ctrl.Result{}, err
+	if !shouldBeAbsent {
+		if err := r.addBbFinalizers(ctx, bb); err != nil {
+			r.log.Error(err, "can't apply finalizers to the bb", "name", req.Name)
+			return ctrl.Result{}, err
+		}
 	}
 
 	nncp, err := r.applyNncp(ctx, bb, shouldBeAbsent)
@@ -108,19 +111,41 @@ func (r *OvsDpdkBridgeBindingController) SetupWithManager(mgr ctrl.Manager) erro
 		Complete(r)
 }
 
-func (r *OvsDpdkBridgeBindingController) applyBbFinalizers(
+func (r *OvsDpdkBridgeBindingController) addBbFinalizers(
 	ctx context.Context,
 	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
 ) error {
-	if controllerutil.AddFinalizer(bb, consts.BridgeCleanupFinalizer) {
-		return r.Patch(
-			ctx,
-			bb,
-			client.Apply,
-			client.FieldOwner("ovsdpdk-bridge-binding-controller"),
-			client.ForceOwnership,
-		)
+	if controllerutil.ContainsFinalizer(bb, consts.BridgeCleanupFinalizer) {
+		return nil
 	}
+
+	gvk := ovsdpdkoperatorv1alpha1.GroupVersion.WithKind("OvsDpdkBridgeBinding")
+	patch := &unstructured.Unstructured{}
+	patch.SetGroupVersionKind(gvk)
+	patch.SetName(bb.GetName())
+	patch.SetNamespace(bb.GetNamespace())
+	patch.SetFinalizers([]string{consts.BridgeCleanupFinalizer})
+
+	return r.Patch(
+		ctx,
+		patch,
+		client.Apply,
+		client.FieldOwner("ovsdpdk-bridge-binding-controller"),
+		client.ForceOwnership,
+	)
+}
+
+func (r *OvsDpdkBridgeBindingController) rmBbFinalizers(
+	ctx context.Context,
+	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
+) error {
+	if controllerutil.RemoveFinalizer(bb, consts.BridgeCleanupFinalizer) {
+		if err := r.Update(ctx, bb); err != nil {
+			r.log.Error(err, "could not remove finalizer", "bb", bb.Name)
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -245,14 +270,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		return err
 	}
 
-	if controllerutil.RemoveFinalizer(bb, consts.BridgeCleanupFinalizer) {
-		if err := r.Update(ctx, bb); err != nil {
-			r.log.Error(err, "could not remove finalizer", "bb", bb.Name)
-			return err
-		}
-	}
-
-	return nil
+	return r.rmBbFinalizers(ctx, bb)
 }
 
 func (r *OvsDpdkBridgeBindingController) updateBBStatus(

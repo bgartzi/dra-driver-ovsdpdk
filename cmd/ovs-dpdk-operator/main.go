@@ -40,6 +40,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	nmstatev1 "github.com/nmstate/kubernetes-nmstate/api/v1"
+	nmv1beta1 "github.com/nmstate/kubernetes-nmstate/api/v1beta1"
 
 	operatorv1alpha "github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/api/ovsdpdkoperator/v1alpha1"
 
@@ -58,6 +59,7 @@ func init() {
 	utilruntime.Must(appsv1.AddToScheme(scheme))
 	utilruntime.Must(operatorv1alpha.AddToScheme(scheme))
 	utilruntime.Must(nmstatev1.AddToScheme(scheme))
+	utilruntime.Must(nmv1beta1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 
