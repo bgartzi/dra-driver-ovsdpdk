@@ -66,7 +66,7 @@ func NewOvsDpdkBridgeBindingController(
 
 func (r *OvsDpdkBridgeBindingController) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	_ = r.log.WithValues("ovsdpdkbridgebinding", req.NamespacedName)
-	r.log.Info("a bb is on its way?")
+	r.log.Info("a bb is on its way: %s", req.NamespacedName)
 
 	shouldBeAbsent := false
 
@@ -74,7 +74,7 @@ func (r *OvsDpdkBridgeBindingController) Reconcile(ctx context.Context, req ctrl
 	if err := r.Get(ctx, req.NamespacedName, bb); err != nil {
 		if apierrors.IsNotFound(err) {
 			r.log.Info("bb not found", "name", req.Name)
-			return ctrl.Result{}, err
+			return ctrl.Result{}, nil
 		}
 		r.log.Error(err, "Failed to get bb", "name", req.Name)
 		return ctrl.Result{}, err
@@ -165,6 +165,8 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 		return k8stypes.NamespacedName{}, fmt.Errorf("can't retrieve currently applied NNCP %s: %w", nncpRef.Name, err)
 	}
 
+	r.log.Info("wtfv1-applied: %q", string(nncpApplied.Spec.DesiredState.Raw))
+	r.log.Info("wtfv2-applied: %q", string(nncpRender.Spec.DesiredState.Raw))
 	if slices.Equal(nncpApplied.Spec.DesiredState.Raw, nncpRender.Spec.DesiredState.Raw) {
 		r.log.Info("nncp %s with the same desired state exists, skipping re-creation", nncpRef.Name)
 		return nncpRef, nil
@@ -229,6 +231,15 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 
 	if !enactmentsAreUpToDate || nmstateutil.ConditionReached(nncpProgressing) {
 		r.log.Info("setting progressing status", "nncp", nncp.Name, "bb", bb.Name)
+		if removeConnections {
+			return r.updateBBStatus(
+				ctx,
+				bb,
+				ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionRemoving,
+				"OIDOCOCINA",
+				"limpiando este lio... quien le ha dado leche a ese intolerante a la lactosa???",
+			)
+		}
 		return r.updateBBStatus(
 			ctx,
 			bb,
@@ -252,7 +263,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 			bb,
 			"Unknown",
 			"No se",
-			"algo no bien jeje",
+			"no bien algo jeje",
 		); err != nil {
 			r.log.Error(err, "could not set unknown condition status", "bb", bb.Name)
 		}

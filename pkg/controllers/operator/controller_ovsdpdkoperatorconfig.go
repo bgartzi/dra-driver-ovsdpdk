@@ -117,7 +117,6 @@ func (r *OvsDpdkOperatorConfigReconciler) applyManifests(ctx context.Context) er
 
 func (r *OvsDpdkOperatorConfigReconciler) applyDraDriverCRDS(ctx context.Context) error {
 	for _, raw := range dependents.GetDraDriverCRDs() {
-		r.log.Info("applying crd %s", raw)
 		if err := r.applyRawManifests(ctx, raw); err != nil {
 			return err
 		}
@@ -126,7 +125,6 @@ func (r *OvsDpdkOperatorConfigReconciler) applyDraDriverCRDS(ctx context.Context
 }
 
 func (r *OvsDpdkOperatorConfigReconciler) applyDraDriverManifests(ctx context.Context) error {
-	r.log.Info("applying manifests %s", dependents.GetDraDriverManifests())
 	return r.applyRawManifests(ctx, dependents.GetDraDriverManifests())
 }
 

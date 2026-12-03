@@ -94,4 +94,5 @@ const (
 	OvsDpdkBridgeBindingConditionAvailable   = "Available"
 	OvsDpdkBridgeBindingConditionProgressing = "Progressing"
 	OvsDpdkBridgeBindingConditionDegraded    = "Degraded"
+	OvsDpdkBridgeBindingConditionRemoving    = "Removing"
 )
