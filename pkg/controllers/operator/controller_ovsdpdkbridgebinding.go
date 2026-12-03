@@ -215,7 +215,10 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		return err
 	}
 
-	enactmentsAreUpToDate := true
+	enactmentsAreUpToDate := len(nnces.Items) > 0
+	if !enactmentsAreUpToDate {
+		r.log.Info("enactments were not created yet")
+	}
 	for _, nnce := range nnces.Items {
 		if nncp.Generation > nnce.Status.PolicyGeneration {
 			enactmentsAreUpToDate = false
@@ -280,7 +283,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 			"todo bien",
 		)
 	}
-	r.log.Info("removing finalizer", "nncp", nncp.Name, "bb", bb.Name)
+	r.log.Info("removing", "nncp", nncp.Name, "bb", bb.Name)
 	if err := r.Delete(
 		ctx,
 		&nmv1.NodeNetworkConfigurationPolicy{
@@ -294,6 +297,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		return err
 	}
 
+	r.log.Info("removing finalizer", "bb", bb.Name)
 	return r.rmBbFinalizers(ctx, bb)
 }
 

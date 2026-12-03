@@ -66,27 +66,26 @@ func rawStateFromBB(
 	dpdkPortName := portName(bb.Spec.Uplink.Interface.Pci, bb.Spec.BridgeName)
 
 	return []byte(fmt.Sprintf(
-		`ovs-db:
+		`interfaces:
+- name: %s
+type: ovs-interface
+state: %s
+mtu: %d
+dpdk:
+  devargs: %s
+- name: %s
+type: ovs-bridge
+state: %s
+bridge:
+  allow-extra-ports: true
+  options:
+	datapath: netdev
+  port:
+  - name: %s
+ovs-db:
   other_config:
     dpdk-init: "true"
-    dpdk-extra: "-a 0000:00:00.0 --log-level debug"
-interfaces:
-  - name: %s
-    type: ovs-interface
-    state: %s
-    mtu: %d
-    dpdk:
-      devargs: %s
-  - name: %s
-    type: ovs-bridge
-    state: %s
-    bridge:
-      allow-extra-ports: true
-      options:
-        datapath: netdev
-      port:
-      - name: %s
-`,
+    dpdk-extra: "-a 0000:00:00.0 --log-level debug"`,
 		dpdkPortName,
 		state,
 		bb.Spec.Mtu,
