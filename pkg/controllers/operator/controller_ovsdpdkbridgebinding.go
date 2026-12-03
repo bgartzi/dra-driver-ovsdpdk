@@ -57,6 +57,7 @@ func NewOvsDpdkBridgeBindingController(
 
 // nmstate's
 // +kubebuilder:rbac:groups=nmstate.io,resources=nodenetworkconfigurationpolicies,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=nmstate.io,resources=nodenetworkconfigurationenactments,verbs=get;list;watch
 // Our own
 // +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkbridgebindings,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkbridgebindings/finalizers,verbs=update
@@ -97,7 +98,7 @@ func (r *OvsDpdkBridgeBindingController) Reconcile(ctx context.Context, req ctrl
 	}
 
 	if err := r.reconcileStatus(ctx, bb, nncp, shouldBeAbsent); err != nil {
-		return ctrl.Result{}, nil
+		return ctrl.Result{}, err
 	}
 
 	return ctrl.Result{}, nil
