@@ -119,6 +119,7 @@ func (r *OvsDpdkBridgeBindingController) SetupWithManager(mgr ctrl.Manager) erro
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding{}).
 		Owns(&nmv1.NodeNetworkConfigurationPolicy{}).
+		Owns(&ovsdpdkdrav1alpha1.OvsDpdkResourcePolicy{}).
 		Complete(r)
 }
 
