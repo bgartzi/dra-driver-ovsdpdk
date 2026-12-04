@@ -165,8 +165,8 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 		return k8stypes.NamespacedName{}, fmt.Errorf("can't retrieve currently applied NNCP %s: %w", nncpRef.Name, err)
 	}
 
-	r.log.Info("wtfv1-applied:", "nncp", string(nncpApplied.Spec.DesiredState.Raw))
-	r.log.Info("wtfv2-applied:", "nncp", string(nncpRender.Spec.DesiredState.Raw))
+	//r.log.Info("wtfv1-applied:", "nncp", string(nncpApplied.Spec.DesiredState.Raw))
+	//r.log.Info("wtfv2-applied:", "nncp", string(nncpRender.Spec.DesiredState.Raw))
 	if slices.Equal(nncpApplied.Spec.DesiredState.Raw, nncpRender.Spec.DesiredState.Raw) {
 		r.log.Info("nncp %s with the same desired state exists, skipping re-creation", nncpRef.Name)
 		return nncpRef, nil
@@ -206,8 +206,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		return err
 	}
 
-	r.log.Info("read created nncp", "generation", nncp.Generation)
-
+	r.log.Info("read created nncp", "generation", nncp.Generation, "desired state", string(nncp.Spec.DesiredState.Raw))
 	nnces := &nmv1beta1.NodeNetworkConfigurationEnactmentList{}
 	if err = r.List(
 		ctx,
