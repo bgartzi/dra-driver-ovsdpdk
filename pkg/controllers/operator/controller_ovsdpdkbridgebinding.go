@@ -160,34 +160,29 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 	nncpRender.SetGroupVersionKind(nmv1.GroupVersion.WithKind("NodeNetworkConfigurationPolicy"))
 	nncpRef := client.ObjectKeyFromObject(nncpRender)
 
-	found := true
 	nncpApplied := &nmv1.NodeNetworkConfigurationPolicy{}
-	if err := r.Get(ctx, nncpRef, nncpApplied); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return k8stypes.NamespacedName{}, fmt.Errorf("can't retrieve currently applied NNCP %s: %w", nncpRef.Name, err)
-		}
-		found = false
+	if err := r.Get(ctx, nncpRef, nncpApplied); err != nil && !apierrors.IsNotFound(err) {
+		return k8stypes.NamespacedName{}, fmt.Errorf("can't retrieve currently applied NNCP %s: %w", nncpRef.Name, err)
 	}
 
 	r.log.Info("wtfv1-applied:", "nncp", string(nncpApplied.Spec.DesiredState.Raw))
 	r.log.Info("wtfv2-applied:", "nncp", string(nncpRender.Spec.DesiredState.Raw))
-	if found && slices.Equal(nncpApplied.Spec.DesiredState.Raw, nncpRender.Spec.DesiredState.Raw) {
+	if slices.Equal(nncpApplied.Spec.DesiredState.Raw, nncpRender.Spec.DesiredState.Raw) {
 		r.log.Info("nncp %s with the same desired state exists, skipping re-creation", nncpRef.Name)
 		return nncpRef, nil
-	} else if found {
-		r.log.Info("nncp %s exists but desired state mismatches", nncpRef.Name)
-		nncpApplied.Spec.DesiredState.Raw = nncpRender.Spec.DesiredState.Raw
-		nncpRender = nncpApplied
 	}
+	r.log.Info("nncp desired state mismatch", nncpRef.Name)
 
 	if err := controllerutil.SetControllerReference(bb, nncpRender, r.Scheme()); err != nil {
 		return k8stypes.NamespacedName{}, fmt.Errorf("failed to set controller reference on NNCP %s: %w", nncpRender.GetName(), err)
 	}
 	r.log.Info("applying NNCP", "name", nncpRender.GetName(), "bridge-removal", removeConnections)
 
+	nncpRender.SetManagedFields(nil)
+	nncpRender.SetResourceVersion("")
 	if err := r.Patch(
 		ctx,
-		nncpRender,
+		nncpRender.DeepCopy(),
 		client.Apply,
 		client.FieldOwner("ovsdpdk-bridge-binding-controller"),
 		client.ForceOwnership,
@@ -211,6 +206,8 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		return err
 	}
 
+	r.log.Info("read created nncp", "generation", nncp.Generation)
+
 	nnces := &nmv1beta1.NodeNetworkConfigurationEnactmentList{}
 	if err = r.List(
 		ctx,
@@ -228,6 +225,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		r.log.Info("enactments were not created yet")
 	}
 	for _, nnce := range nnces.Items {
+		r.log.Info("going through nnces", "nncp-generation", nncp.Generation, "nnce-status", nnce.Status.PolicyGeneration, "nnce-gen", nnce.Generation)
 		if nncp.Generation > nnce.Status.PolicyGeneration {
 			enactmentsAreUpToDate = false
 			r.log.Info("at least one enactment is not up to date", nncp.Name, "bb", bb.Name)

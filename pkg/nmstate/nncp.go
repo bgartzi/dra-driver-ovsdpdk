@@ -22,6 +22,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -79,7 +80,7 @@ func shortHashStringMap(m map[string]string) string {
 
 	sum := h.Sum(nil)
 	encoded := base64.RawURLEncoding.EncodeToString(sum[:5])
-	return encoded[:6]
+	return strings.ToLower(encoded[:6])
 }
 
 func nncpNameFromBB(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding) string {
