@@ -213,6 +213,10 @@ func (r *OvsDpdkBridgeBindingController) applyOvsDpdkResourcePolicies(
 ) error {
 	policyRef := resourcePolicyNamespacedName(bb, r.draDriverNamespace)
 	desiredPolicy := &ovsdpdkdrav1alpha1.OvsDpdkResourcePolicy{
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: ovsdpdkdrav1alpha1.GroupVersion.String(),
+			Kind:       "OvsDpdkResourcePolicy",
+		},
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      policyRef.Name,
 			Namespace: policyRef.Namespace,
@@ -245,6 +249,10 @@ func (r *OvsDpdkBridgeBindingController) applyOvsDpdkResourcePolicies(
 		desiredPolicy.Spec.Bridges[0].Name == appliedPolicy.Spec.Bridges[0].Name &&
 		desiredPolicy.Spec.Bridges[0].Mtu == appliedPolicy.Spec.Bridges[0].Mtu {
 		return nil
+	}
+
+	if err := controllerutil.SetControllerReference(bb, desiredPolicy, r.Scheme()); err != nil {
+		return k8stypes.NamespacedName{}, fmt.Errorf("failed to set controller reference on resourcepolicy %s: %w", desiredPolicy.GetName(), err)
 	}
 
 	return r.Patch(
