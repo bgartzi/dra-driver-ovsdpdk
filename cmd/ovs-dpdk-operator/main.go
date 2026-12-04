@@ -42,6 +42,7 @@ import (
 	nmstatev1 "github.com/nmstate/kubernetes-nmstate/api/v1"
 	nmv1beta1 "github.com/nmstate/kubernetes-nmstate/api/v1beta1"
 
+	ovsdpdkdrav1alpha1 "github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/api/ovsdpdkdra/v1alpha1"
 	operatorv1alpha "github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/api/ovsdpdkoperator/v1alpha1"
 
 	"github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/consts"
@@ -58,6 +59,7 @@ func init() {
 	utilruntime.Must(corev1.AddToScheme(scheme))
 	utilruntime.Must(appsv1.AddToScheme(scheme))
 	utilruntime.Must(operatorv1alpha.AddToScheme(scheme))
+	utilruntime.Must(ovsdpdkdrav1alpha1.AddToScheme(scheme))
 	utilruntime.Must(nmstatev1.AddToScheme(scheme))
 	utilruntime.Must(nmv1beta1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme

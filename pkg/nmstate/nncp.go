@@ -54,7 +54,7 @@ func RenderNNCPFromBB(
 	}
 }
 
-func shortHashStringMap(m map[string]string) string {
+func ShortHashStringMap(m map[string]string) string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
@@ -84,7 +84,7 @@ func shortHashStringMap(m map[string]string) string {
 }
 
 func nncpNameFromBB(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding) string {
-	return fmt.Sprintf("ovs-dpdk-%s-%s", bb.Name, shortHashStringMap(bb.Spec.NodeSelector))
+	return fmt.Sprintf("ovs-dpdk-%s-%s", bb.Name, ShortHashStringMap(bb.Spec.NodeSelector))
 }
 
 func nncpDesiredStateFromBB(

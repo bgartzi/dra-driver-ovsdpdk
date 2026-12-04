@@ -19,8 +19,10 @@ package operator
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -36,6 +38,7 @@ import (
 	nmv1 "github.com/nmstate/kubernetes-nmstate/api/v1"
 	nmv1beta1 "github.com/nmstate/kubernetes-nmstate/api/v1beta1"
 
+	ovsdpdkdrav1alpha1 "github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/api/ovsdpdkdra/v1alpha1"
 	ovsdpdkoperatorv1alpha1 "github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/api/ovsdpdkoperator/v1alpha1"
 
 	"github.com/k8snetworkplumbingwg/dra-driver-ovsdpdk/pkg/consts"
@@ -95,6 +98,11 @@ func (r *OvsDpdkBridgeBindingController) Reconcile(ctx context.Context, req ctrl
 	nncp, err := r.applyNncp(ctx, bb, shouldBeAbsent)
 	if err != nil {
 		r.log.Error(err, "can't create NNCP", "name", req.Name)
+		return ctrl.Result{}, err
+	}
+
+	if err := r.applyOvsDpdkResourcePolicies(ctx, bb, shouldBeAbsent); err != nil {
+		r.log.Error(err, "can't create OvsDpdkResourcePolicy", "name", req.Name)
 		return ctrl.Result{}, err
 	}
 
@@ -191,6 +199,55 @@ func (r *OvsDpdkBridgeBindingController) applyNncp(
 	}
 
 	return nncpRef, nil
+}
+
+func (r *OvsDpdkBridgeBindingController) applyOvsDpdkResourcePolicies(
+	ctx context.Context,
+	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
+	removePolicy bool,
+) error {
+	policyRef := resourcePolicyNamespacedName(bb)
+	desiredPolicy := &ovsdpdkdrav1alpha1.OvsDpdkResourcePolicy{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      policyRef.Name,
+			Namespace: policyRef.Namespace,
+		},
+		Spec: ovsdpdkdrav1alpha1.OvsDpdkResourcePolicySpec{
+			NodeSelector: mapToNodeSelector(bb.Spec.NodeSelector),
+			Bridges: []ovsdpdkdrav1alpha1.BridgeSpec{
+				// TODO: topologyresource
+				{Name: bb.Spec.BridgeName, Mtu: int(bb.Spec.Mtu)},
+			},
+		},
+	}
+
+	appliedPolicy := &ovsdpdkdrav1alpha1.OvsDpdkResourcePolicy{}
+	err := r.Get(ctx, policyRef, appliedPolicy)
+	if err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+
+	if removePolicy {
+		err := r.Delete(ctx, desiredPolicy)
+		if err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+		return nil
+	}
+
+	if desiredPolicy.Spec.NodeSelector == appliedPolicy.Spec.NodeSelector &&
+		desiredPolicy.Spec.Bridges[0].Name == appliedPolicy.Spec.Bridges[0].Name &&
+		desiredPolicy.Spec.Bridges[0].Mtu == appliedPolicy.Spec.Bridges[0].Mtu {
+		return nil
+	}
+
+	return r.Patch(
+		ctx,
+		desiredPolicy,
+		client.Apply,
+		client.FieldOwner("ovsdpdk-bridge-binding-controller"),
+		client.ForceOwnership,
+	)
 }
 
 func (r *OvsDpdkBridgeBindingController) reconcileStatus(
@@ -389,4 +446,37 @@ func (r *OvsDpdkBridgeBindingController) updateBBStatus(
 	}
 
 	return r.Status().Update(ctx, bb)
+}
+
+func resourcePolicyNamespacedName(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding) k8stypes.NamespacedName {
+	return k8stypes.NamespacedName{
+		Name:      fmt.Sprintf("ovs-dpdk-policy-%s-%s-", bb.Name, nmstateutil.ShortHashStringMap(bb.Spec.NodeSelector)),
+		Namespace: "dra-driver-ovsdpdk",
+	}
+}
+
+func mapToNodeSelector(labels map[string]string) *corev1.NodeSelector {
+	if len(labels) == 0 {
+		return nil
+	}
+
+	// Sort keys for deterministic output (important for controllers/reconcilers)
+	keys := slices.Sorted(maps.Keys(labels))
+
+	requirements := make([]corev1.NodeSelectorRequirement, 0, len(keys))
+	for _, k := range keys {
+		requirements = append(requirements, corev1.NodeSelectorRequirement{
+			Key:      k,
+			Operator: corev1.NodeSelectorOpIn,
+			Values:   []string{labels[k]},
+		})
+	}
+
+	return &corev1.NodeSelector{
+		NodeSelectorTerms: []corev1.NodeSelectorTerm{
+			{
+				MatchExpressions: requirements,
+			},
+		},
+	}
 }
