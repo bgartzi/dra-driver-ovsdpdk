@@ -366,19 +366,19 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		)
 	}
 
-	r.log.Info("removing", "nncp", nncp.Name, "bb", bb.Name)
-	if err := r.Delete(
-		ctx,
-		&nmv1.NodeNetworkConfigurationPolicy{
-			ObjectMeta: metav1.ObjectMeta{
-				Namespace: nncpRef.Namespace,
-				Name:      nncpRef.Name,
-			},
-		},
-	); err != nil {
-		r.log.Error(err, "could not delete nncp", "nncp", nncp.Name, "bb", bb.Name)
-		return err
-	}
+	// r.log.Info("removing", "nncp", nncp.Name, "bb", bb.Name)
+	// if err := r.Delete(
+	// 	ctx,
+	// 	&nmv1.NodeNetworkConfigurationPolicy{
+	// 		ObjectMeta: metav1.ObjectMeta{
+	// 			Namespace: nncpRef.Namespace,
+	// 			Name:      nncpRef.Name,
+	// 		},
+	// 	},
+	// ); err != nil {
+	// 	r.log.Error(err, "could not delete nncp", "nncp", nncp.Name, "bb", bb.Name)
+	// 	return err
+	// }
 
 	r.log.Info("removing finalizer", "bb", bb.Name)
 	return r.rmBbFinalizers(ctx, bb)
