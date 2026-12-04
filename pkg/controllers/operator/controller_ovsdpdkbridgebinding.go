@@ -241,6 +241,7 @@ func (r *OvsDpdkBridgeBindingController) applyOvsDpdkResourcePolicies(
 	}
 
 	if desiredPolicy.Spec.NodeSelector == appliedPolicy.Spec.NodeSelector &&
+		len(desiredPolicy.Spec.Bridges) == len(appliedPolicy.Spec.Bridges) &&
 		desiredPolicy.Spec.Bridges[0].Name == appliedPolicy.Spec.Bridges[0].Name &&
 		desiredPolicy.Spec.Bridges[0].Mtu == appliedPolicy.Spec.Bridges[0].Mtu {
 		return nil
