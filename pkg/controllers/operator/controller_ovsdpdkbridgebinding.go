@@ -252,7 +252,7 @@ func (r *OvsDpdkBridgeBindingController) applyOvsDpdkResourcePolicies(
 	}
 
 	if err := controllerutil.SetControllerReference(bb, desiredPolicy, r.Scheme()); err != nil {
-		return k8stypes.NamespacedName{}, fmt.Errorf("failed to set controller reference on resourcepolicy %s: %w", desiredPolicy.GetName(), err)
+		return fmt.Errorf("failed to set controller reference on resourcepolicy %s: %w", desiredPolicy.GetName(), err)
 	}
 
 	return r.Patch(
@@ -464,7 +464,7 @@ func (r *OvsDpdkBridgeBindingController) updateBBStatus(
 
 func resourcePolicyNamespacedName(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding, ns string) k8stypes.NamespacedName {
 	return k8stypes.NamespacedName{
-		Name:      fmt.Sprintf("ovs-dpdk-policy-%s-%s-", bb.Name, nmstateutil.ShortHashStringMap(bb.Spec.NodeSelector)),
+		Name:      fmt.Sprintf("ovs-dpdk-policy-%s-%s", bb.Name, nmstateutil.ShortHashStringMap(bb.Spec.NodeSelector)),
 		Namespace: ns,
 	}
 }
