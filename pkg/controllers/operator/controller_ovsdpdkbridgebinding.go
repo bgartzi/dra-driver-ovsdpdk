@@ -209,28 +209,31 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 	nncpIsDesired := slices.Equal(nncp.Spec.DesiredState.Raw, nncpDesired.Spec.DesiredState.Raw)
 
 	r.log.Info("read created nncp", "generation", nncp.Generation, "desired spec", nncpDesired)
-	nnces := &nmv1beta1.NodeNetworkConfigurationEnactmentList{}
-	if err = r.List(
-		ctx,
-		nnces,
-		client.MatchingLabels{
-			nmshared.EnactmentPolicyLabel: nncp.Name,
-		},
-	); err != nil {
-		r.log.Error(err, "failed to read nnces for nncp", nncp, "bb", bb.Name)
-		return err
-	}
+	enactmentsAreUpToDate := false
+	if nncpIsDesired {
+		nnces := &nmv1beta1.NodeNetworkConfigurationEnactmentList{}
+		if err = r.List(
+			ctx,
+			nnces,
+			client.MatchingLabels{
+				nmshared.EnactmentPolicyLabel: nncp.Name,
+			},
+		); err != nil {
+			r.log.Error(err, "failed to read nnces for nncp", nncp, "bb", bb.Name)
+			return err
+		}
 
-	enactmentsAreUpToDate := len(nnces.Items) > 0
-	if !enactmentsAreUpToDate {
-		r.log.Info("enactments were not created yet")
-	}
-	for _, nnce := range nnces.Items {
-		r.log.Info("going through nnces", "nncp-generation", nncp.Generation, "nnce-status", nnce.Status.PolicyGeneration, "nnce-gen", nnce.Generation)
-		if nncp.Generation > nnce.Status.PolicyGeneration {
-			enactmentsAreUpToDate = false
-			r.log.Info("at least one enactment is not up to date", nncp.Name, "bb", bb.Name)
-			break
+		enactmentsAreUpToDate = len(nnces.Items) > 0
+		if !enactmentsAreUpToDate {
+			r.log.Info("enactments were not created yet")
+		}
+		for _, nnce := range nnces.Items {
+			r.log.Info("going through nnces", "nncp-generation", nncp.Generation, "nnce-status", nnce.Status.PolicyGeneration, "nnce-gen", nnce.Generation)
+			if nncp.Generation > nnce.Status.PolicyGeneration {
+				enactmentsAreUpToDate = false
+				r.log.Info("at least one enactment is not up to date", nncp.Name, "bb", bb.Name)
+				break
+			}
 		}
 	}
 
@@ -240,7 +243,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 	nncpIgnored := nncp.Status.Conditions.Find(nmshared.NodeNetworkConfigurationPolicyConditionIgnored)
 
 	if !nncpIsDesired || !enactmentsAreUpToDate || nmstateutil.ConditionReached(nncpProgressing) {
-		r.log.Info("setting progressing status", "nncp", nncp.Name, "bb", bb.Name)
+		r.log.Info("status progressing status", "nncp", nncp.Name, "bb", bb.Name, "bridge-removal", removeConnections)
 		if removeConnections {
 			return r.updateBBStatus(
 				ctx,
@@ -334,7 +337,7 @@ func (r *OvsDpdkBridgeBindingController) updateBBStatus(
 		availableStatus = metav1.ConditionFalse
 	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionRemoving:
 		degradedStatus = metav1.ConditionFalse
-		progressingStatus = metav1.ConditionTrue
+		progressingStatus = metav1.ConditionFalse
 		removingStatus = metav1.ConditionTrue
 		availableStatus = metav1.ConditionFalse
 	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionDegraded:
