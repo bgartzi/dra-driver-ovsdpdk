@@ -205,8 +205,10 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 		r.log.Error(err, "failed to read nncp", nncpRef, "bb", bb.Name)
 		return err
 	}
+	nncpDesired := nmstateutil.RenderNNCPFromBB(bb, removeConnections)
+	nncpIsDesired := slices.Equal(nncp.Spec.DesiredState.Raw, nncpDesired.Spec.DesiredState.Raw)
 
-	r.log.Info("read created nncp", "generation", nncp.Generation, "desired state", string(nncp.Spec.DesiredState.Raw))
+	r.log.Info("read created nncp", "generation", nncp.Generation, "desired spec", nncpDesired)
 	nnces := &nmv1beta1.NodeNetworkConfigurationEnactmentList{}
 	if err = r.List(
 		ctx,
@@ -237,7 +239,7 @@ func (r *OvsDpdkBridgeBindingController) reconcileStatus(
 	nncpProgressing := nncp.Status.Conditions.Find(nmshared.NodeNetworkConfigurationPolicyConditionProgressing)
 	nncpIgnored := nncp.Status.Conditions.Find(nmshared.NodeNetworkConfigurationPolicyConditionIgnored)
 
-	if !enactmentsAreUpToDate || nmstateutil.ConditionReached(nncpProgressing) {
+	if !nncpIsDesired || !enactmentsAreUpToDate || nmstateutil.ConditionReached(nncpProgressing) {
 		r.log.Info("setting progressing status", "nncp", nncp.Name, "bb", bb.Name)
 		if removeConnections {
 			return r.updateBBStatus(
@@ -317,19 +319,28 @@ func (r *OvsDpdkBridgeBindingController) updateBBStatus(
 ) error {
 	degradedStatus := metav1.ConditionUnknown
 	progressingStatus := metav1.ConditionUnknown
+	removingStatus := metav1.ConditionUnknown
 	availableStatus := metav1.ConditionUnknown
 	switch status {
 	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionAvailable:
 		degradedStatus = metav1.ConditionFalse
 		progressingStatus = metav1.ConditionFalse
+		removingStatus = metav1.ConditionFalse
 		availableStatus = metav1.ConditionTrue
 	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionProgressing:
 		degradedStatus = metav1.ConditionFalse
 		progressingStatus = metav1.ConditionTrue
+		removingStatus = metav1.ConditionFalse
+		availableStatus = metav1.ConditionFalse
+	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionRemoving:
+		degradedStatus = metav1.ConditionFalse
+		progressingStatus = metav1.ConditionTrue
+		removingStatus = metav1.ConditionTrue
 		availableStatus = metav1.ConditionFalse
 	case ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionDegraded:
 		degradedStatus = metav1.ConditionTrue
 		progressingStatus = metav1.ConditionFalse
+		removingStatus = metav1.ConditionFalse
 		availableStatus = metav1.ConditionFalse
 	}
 
@@ -346,6 +357,15 @@ func (r *OvsDpdkBridgeBindingController) updateBBStatus(
 		metav1.Condition{
 			Type:               ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionProgressing,
 			Status:             progressingStatus,
+			ObservedGeneration: bb.Generation,
+			Reason:             reason,
+			Message:            message,
+		},
+	) || changed
+	changed = apimeta.SetStatusCondition(&bb.Status.Conditions,
+		metav1.Condition{
+			Type:               ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBindingConditionRemoving,
+			Status:             removingStatus,
 			ObservedGeneration: bb.Generation,
 			Reason:             reason,
 			Message:            message,
