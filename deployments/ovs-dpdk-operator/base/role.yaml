@@ -95,6 +95,17 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - ovsdpdk.k8snetworkplumbingwg.io
+  resources:
+  - ovsdpdkresourcepolicies
+  verbs:
+  - create
+  - delete
+  - get
+  - patch
+  - update
+  - watch
+- apiGroups:
   - rbac.authorization.k8s.io
   resources:
   - clusterrolebindings

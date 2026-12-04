@@ -66,6 +66,7 @@ func NewOvsDpdkBridgeBindingController(
 // +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkbridgebindings,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkbridgebindings/finalizers,verbs=update
 // +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkbridgebindings/status,verbs=update
+// +kubebuilder:rbac:groups=ovsdpdk.k8snetworkplumbingwg.io,resources=ovsdpdkresourcepolicies,verbs=get;watch;create;update;patch;delete
 
 func (r *OvsDpdkBridgeBindingController) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	_ = r.log.WithValues("ovsdpdkbridgebinding", req.NamespacedName)
