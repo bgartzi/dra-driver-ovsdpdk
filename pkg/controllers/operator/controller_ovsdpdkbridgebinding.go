@@ -47,15 +47,18 @@ import (
 
 type OvsDpdkBridgeBindingController struct {
 	client.Client
-	log klog.Logger
+	log                klog.Logger
+	draDriverNamespace string
 }
 
 func NewOvsDpdkBridgeBindingController(
 	c client.Client,
+	draDriverNamespace string,
 ) *OvsDpdkBridgeBindingController {
 	return &OvsDpdkBridgeBindingController{
-		Client: c,
-		log:    klog.Background().WithName("OvsDpdkBridgeBindingController"),
+		Client:             c,
+		log:                klog.Background().WithName("OvsDpdkBridgeBindingController"),
+		draDriverNamespace: draDriverNamespace,
 	}
 }
 
@@ -208,7 +211,7 @@ func (r *OvsDpdkBridgeBindingController) applyOvsDpdkResourcePolicies(
 	bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding,
 	removePolicy bool,
 ) error {
-	policyRef := resourcePolicyNamespacedName(bb)
+	policyRef := resourcePolicyNamespacedName(bb, r.draDriverNamespace)
 	desiredPolicy := &ovsdpdkdrav1alpha1.OvsDpdkResourcePolicy{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      policyRef.Name,
@@ -450,10 +453,10 @@ func (r *OvsDpdkBridgeBindingController) updateBBStatus(
 	return r.Status().Update(ctx, bb)
 }
 
-func resourcePolicyNamespacedName(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding) k8stypes.NamespacedName {
+func resourcePolicyNamespacedName(bb *ovsdpdkoperatorv1alpha1.OvsDpdkBridgeBinding, ns string) k8stypes.NamespacedName {
 	return k8stypes.NamespacedName{
 		Name:      fmt.Sprintf("ovs-dpdk-policy-%s-%s-", bb.Name, nmstateutil.ShortHashStringMap(bb.Spec.NodeSelector)),
-		Namespace: "dra-driver-ovsdpdk",
+		Namespace: ns,
 	}
 }
 

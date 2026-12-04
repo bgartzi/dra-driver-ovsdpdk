@@ -133,7 +133,7 @@ func newApp() *cli.App {
 				return fmt.Errorf("create client: %w", err)
 			}
 
-			mgr, err := newManager(restCfg, k8sClient, operatorNamespace)
+			mgr, err := newManager(restCfg, k8sClient, operatorNamespace, draDriverNamespace)
 			if err != nil {
 				return err
 			}
@@ -145,7 +145,16 @@ func newApp() *cli.App {
 	return app
 }
 
-func newManager(restCfg *rest.Config, k8sClient coreclientset.Interface, operatorNamespace string) (ctrl.Manager, error) {
+func newManager(
+	restCfg *rest.Config,
+	k8sClient coreclientset.Interface,
+	operatorNamespace string,
+	draDriverNamespace string,
+) (ctrl.Manager, error) {
+	namespaces := map[string]cache.Config{
+		operatorNamespace:  {},
+		draDriverNamespace: {},
+	}
 	mgr, err := ctrl.NewManager(
 		restCfg,
 		ctrl.Options{
@@ -156,9 +165,7 @@ func newManager(restCfg *rest.Config, k8sClient coreclientset.Interface, operato
 			HealthProbeBindAddress: "0", // disabled
 			LeaderElection:         false,
 			Cache: cache.Options{
-				DefaultNamespaces: map[string]cache.Config{
-					operatorNamespace: {},
-				},
+				DefaultNamespaces: namespaces,
 			},
 		},
 	)
@@ -194,7 +201,7 @@ func runOperator(
 		return fmt.Errorf("operator configuration controller could not be configured: %w", err)
 	}
 
-	bbReconciler := controllers.NewOvsDpdkBridgeBindingController(manager.GetClient())
+	bbReconciler := controllers.NewOvsDpdkBridgeBindingController(manager.GetClient(), draDriverNamespace)
 	err = bbReconciler.SetupWithManager(manager)
 	if err != nil {
 		return fmt.Errorf("operator configuration controller could not be configured: %w", err)
